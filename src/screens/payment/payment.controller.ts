@@ -318,30 +318,12 @@ const paymentController = () => {
 
   const getFoodAndBeverages = async () => {
     try {
-      setLoading(true);
       let {data} = await axiosInstance.get(
         `${constant.getFoodAndBeverages}${details?.id}`,
       );
-
-      data?.data?.map((item: any) => ({
-        itemPrice: (item?.itemPrice / 100) * 1.05,
-      }));
       setAllFoodData(data?.data);
-
-      const list = data?.data?.map((item: any) => ({
-        id: item?.itemId,
-        image: item?.poster,
-        name: item?.itemDescription,
-        price: item?.itemPrice / 100 + (5 / 100) * (item?.itemPrice / 100),
-        itemPrice: item?.itemPrice / 100 + (5 / 100) * (item?.itemPrice / 100),
-        quantity: 0,
-        type: item?.type,
-      }));
-
-      setLoading(false);
       Log('food and beverages', data);
     } catch (error: any) {
-      setLoading(false);
       Snackbar.show({text: getErrorMessage(error)});
       Log('food and beverages error', error?.response?.data);
     }

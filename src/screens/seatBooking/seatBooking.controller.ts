@@ -114,12 +114,6 @@ const seatBookingController = (): SeatBookingControllerProps => {
   }, [pGroupCode]);
 
   useEffect(() => {
-    if (selectedTime && movieSessionId) {
-      getSeatLayout();
-    }
-  }, [movieSessionId]);
-
-  useEffect(() => {
     if (seatData?.length > 0 && priceData?.length > 0) {
       handleSeatLayout(seatData, priceData);
     }
@@ -339,23 +333,6 @@ const seatBookingController = (): SeatBookingControllerProps => {
       modifiedData[key].rowData = actualRowData;
       actualData.unshift(modifiedData[key]);
     }
-    //remove duplicate
-    let newData = actualData.map(data => {
-      data.rowData = data.rowData.map((rowData: any) => {
-        let newRowData: any = [];
-        rowData?.seatData?.forEach((seatData: any) => {
-          let toPush = newRowData?.find(
-            (data: any) => data?.Key && data?.Key === seatData?.Key,
-          );
-          if (!toPush) {
-            newRowData.push(seatData);
-          }
-        });
-        rowData.seatData = newRowData;
-        return rowData;
-      });
-      return data;
-    });
     setSeatLayout(actualData);
     setRefreshing(false);
     setShowSpinner(false);

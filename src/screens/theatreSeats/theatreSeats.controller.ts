@@ -130,7 +130,6 @@ const theatreSeatsController = () => {
 
   const onSelectDate = (date: string): void => {
     const selected = moment(date).format('YYYY-MM-DD');
-    onMoviesShows(selected);
     setSelectedDate(selected);
   };
 
