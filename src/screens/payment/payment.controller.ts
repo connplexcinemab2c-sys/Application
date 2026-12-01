@@ -9,7 +9,7 @@ import {axiosInstance} from '../../services/api/api';
 import constant from '../../services/config/constant';
 import params from '../../services/config/params';
 import {useAppSelector} from '../../services/config/redux/useReduxHooks';
-import {crypt} from '../../utility/functions/comman';
+import {crypt, getErrorMessage} from '../../utility/functions/comman';
 import {calculateGst} from '../../utility/functions/commonFunctions/gstCalculation';
 import Log from '../../utility/log';
 import {capitalizeFirstLetter} from '../../utility/validation/stringValidation';
@@ -342,7 +342,7 @@ const paymentController = () => {
       Log('food and beverages', data);
     } catch (error: any) {
       setLoading(false);
-      Snackbar.show({text: error?.response?.data?.message ?? error?.message});
+      Snackbar.show({text: getErrorMessage(error)});
       Log('food and beverages error', error?.response?.data);
     }
   };
@@ -477,7 +477,7 @@ const paymentController = () => {
       Log('Coupon List error', e);
       setLoading(false);
       setRefreshing(false);
-      Snackbar.show({text: e?.response?.data?.message ?? e?.message});
+      Snackbar.show({text: getErrorMessage(e)});
     }
   };
 
@@ -536,7 +536,7 @@ const paymentController = () => {
       });
       setMovieDetails(data?.data);
     } catch (error: any) {
-      Snackbar.show({text: error?.response?.data?.message});
+      Snackbar.show({text: getErrorMessage(error)});
     }
   };
 
@@ -551,12 +551,15 @@ const paymentController = () => {
       const {data} = await axiosInstance.post(constant.getShowTime, formData);
       setCinemaData(data?.cinema);
       setConvenienceFees(data?.cinema?.convenienceFees);
-      const pGroupCode = data?.data?.filter(
-        (item: any) => item?.sessionRealShow === details?.time,
-      )[0]?.pGroupCode;
-      getPriceDetails(pGroupCode, data?.data[0]?.cinemaId);
+      const pGroupCode =
+        data?.data?.find((item: any) => item?.sessionRealShow === details?.time)
+          ?.pGroupCode ?? data?.data?.[0]?.pGroupCode;
+      const resolvedCinemaId = data?.data?.[0]?.cinemaId ?? cinemaName;
+      if (pGroupCode && resolvedCinemaId) {
+        getPriceDetails(pGroupCode, resolvedCinemaId);
+      }
     } catch (error: any) {
-      Snackbar.show({text: error?.response?.data?.message});
+      Snackbar.show({text: getErrorMessage(error)});
     }
   };
 
@@ -576,7 +579,7 @@ const paymentController = () => {
       setSectionType(list?.tTypeDescription);
       setPricePackage(list?.pricePackage);
     } catch (error: any) {
-      Snackbar.show({text: error?.response?.data?.message});
+      Snackbar.show({text: getErrorMessage(error)});
     }
   };
 
@@ -633,7 +636,7 @@ const paymentController = () => {
     } catch (error: any) {
       setCancelSpinner(false);
       setTransactionModal(false);
-      Snackbar.show({text: error?.response?.data?.message ?? error?.message});
+      Snackbar.show({text: getErrorMessage(error)});
       Log('cancellation error', error?.response?.data);
     }
   };
@@ -757,7 +760,7 @@ const paymentController = () => {
         // Log('payment response', data);
       } catch (error: any) {
         setLoading(false);
-        Snackbar.show({text: error?.response?.data?.message ?? error?.message});
+        Snackbar.show({text: getErrorMessage(error)});
         Log('payment error', error?.response);
       }
     } else {
@@ -794,10 +797,18 @@ const paymentController = () => {
       })
       .catch(error => {
         setLoading(false);
-        let errorText =
-          Platform.OS === 'ios'
-            ? error?.description
-            : JSON.parse(error?.description)?.error?.description;
+        let errorText = 'Payment failed. Please try again.';
+        if (Platform.OS === 'ios') {
+          errorText = error?.description || errorText;
+        } else if (typeof error?.description === 'string') {
+          try {
+            errorText =
+              JSON.parse(error.description)?.error?.description ||
+              error.description;
+          } catch {
+            errorText = error.description;
+          }
+        }
         setTransactionError(errorText);
         setTransactionModal(true);
       });
@@ -957,7 +968,7 @@ const paymentController = () => {
           resolve();
         })
         .catch(e => {
-          Snackbar.show({text: e?.response?.data?.message});
+          Snackbar.show({text: getErrorMessage(e)});
           reject(e);
         });
     });
@@ -1128,7 +1139,7 @@ const paymentController = () => {
       setCouponCode('');
       setCheckPromo(false);
       Log('apply Coupon errors', e);
-      Snackbar.show({text: e?.response?.data?.message ?? e?.message});
+      Snackbar.show({text: getErrorMessage(e)});
     }
   };
 
@@ -1226,11 +1237,12 @@ const paymentController = () => {
         setSpinnerLoading(false);
         const {data, status} = res.data;
         console.log('coupon cart data:::', data);
-        const isAppliedCoupons: Array<any> = data?.ticketCart?.coupons?.concat(
-          data?.foodCart?.coupons,
-        );
+        const isAppliedCoupons: Array<any> = [
+          ...(data?.ticketCart?.coupons || []),
+          ...(data?.foodCart?.coupons || []),
+        ];
 
-        const codes = isAppliedCoupons?.map((item: any) => item);
+        const codes = isAppliedCoupons.map((item: any) => item);
         const validCoupon = codes.includes(lastCoupon);
         if (!isRemoved) {
           if (validCoupon) {
@@ -1256,7 +1268,7 @@ const paymentController = () => {
       .catch(e => {
         setSpinnerLoading(false);
         Snackbar.show({
-          text: e?.response?.data?.message ?? e?.message,
+          text: getErrorMessage(e),
         });
 
         setLoading(false);
@@ -1287,7 +1299,7 @@ const paymentController = () => {
       );
       setSessionTime(data?.data?.createdAt || '');
     } catch (e: any) {
-      Snackbar.show({text: e?.response?.data?.message});
+      Snackbar.show({text: getErrorMessage(e)});
     }
   };
 

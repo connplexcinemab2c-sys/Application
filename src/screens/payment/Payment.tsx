@@ -133,14 +133,14 @@ const Payment: React.FC = () => {
     price: Number(item.price) * Number(item.quantity),
   }));
 
-  const newFoodDiscount = cartCalculation?.foodCart?.total.toFixed(2);
+  const newFoodDiscount = Number(cartCalculation?.foodCart?.total ?? 0).toFixed(2);
 
   const newFoodPrice = foodList.reduce(
     (acc: number, current: any) => acc + current.price,
     0,
   );
 
-  const newMemberShipDiscount = newFoodPrice - (newFoodDiscount ?? 0);
+  const newMemberShipDiscount = newFoodPrice - Number(newFoodDiscount ?? 0);
 
   const latestMembershipDiscount =
     cartCalculation?.foodCart?.membershipDiscount +
@@ -176,8 +176,9 @@ const Payment: React.FC = () => {
   const MVSGST = !isCinemaDisAvail ? SGST : MVSGSTAFTERDIS;
 
   const categories =
-    movieDetails?.category != ''
-      ? movieDetails?.category
+    typeof movieDetails?.category === 'string' &&
+    movieDetails.category.trim() !== ''
+      ? movieDetails.category
           .split(/\r?\n,\r?\n/)
           .map((category: any) => category.trim())
       : [];
@@ -583,13 +584,13 @@ const Payment: React.FC = () => {
                         fontFamily: font.poppinsMedium,
                       },
                     ]}>
-                    ₹{cartCalculation.finalAmount.toFixed(2)}
+                    ₹{Number(cartCalculation?.finalAmount ?? 0).toFixed(2)}
                   </Text>
                 </View>
 
                 {
                   <>
-                    {isAppliedCoupons[0]?.couponCategory == 'Private' ||
+                    {isAppliedCoupons?.[0]?.couponCategory == 'Private' ||
                       (isAppliedCoupons?.length < 1 && (
                         <>
                           <View style={style.couponContainer}>

@@ -86,9 +86,29 @@ const getRemainingTimeUntil10Min = (selectedSeatTime: Date) => {
   return `${minutes}m ${seconds.toString().padStart(2, '0')}s left`;
 };
 
+/** Extracts a non-empty string error message safe for native Snackbar display. */
+const getErrorMessage = (
+  error: any,
+  fallback: string = 'Something went wrong',
+): string => {
+  const apiMessage = error?.response?.data?.message;
+  if (typeof apiMessage === 'string' && apiMessage.trim().length > 0) {
+    return apiMessage;
+  }
+  const apiData = error?.response?.data?.data;
+  if (typeof apiData === 'string' && apiData.trim().length > 0) {
+    return apiData;
+  }
+  if (typeof error?.message === 'string' && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+};
+
 export {
   appActiveOpacity,
   crypt,
+  getErrorMessage,
   getLatestStoreVersion,
   getRemainingTimeUntil10Min,
   getStoreUpdateLink,

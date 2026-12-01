@@ -401,21 +401,16 @@ const seatBookingController = (): SeatBookingControllerProps => {
         if (strSelectedSeats?.length < 10) {
           const updatedSeat = [...selectedSeat, ...addedSeats];
           setSelectedSeat(updatedSeat);
-          if (
-            addedSeats[0]?.dblSeatXPos &&
-            seatLayout[index]?.rowData?.[keys]?.seatData?.[addedSeats[0]?.dblSeatXPos - 1]
-          ) {
-            seatLayout[index].rowData[keys].seatData[
-              addedSeats[0]?.dblSeatXPos - 1
-            ].strSeatStatus = '2';
-          }
-          if (
-            addedSeats[1]?.dblSeatXPos &&
-            seatLayout[index]?.rowData?.[keys]?.seatData?.[addedSeats[1]?.dblSeatXPos - 1]
-          ) {
-            seatLayout[index].rowData[keys].seatData[
-              addedSeats[1]?.dblSeatXPos - 1
-            ].strSeatStatus = '2';
+          const rowSeats = seatLayout[index]?.rowData?.[keys]?.seatData;
+          if (Array.isArray(rowSeats)) {
+            rowSeats.forEach((seat: any) => {
+              if (
+                seat?.strSeatNumber === coupleSeatNumber &&
+                seat?.strSeatStatus !== '-1'
+              ) {
+                seat.strSeatStatus = '2';
+              }
+            });
           }
           setSeatLayout([...seatLayout]);
           setSelectedSeatsCount(updatedSeat?.length);
@@ -441,21 +436,16 @@ const seatBookingController = (): SeatBookingControllerProps => {
         handleChangeArea(index);
         setIsTimeSelected(true);
       } else if (seatStatus === '2') {
-        if (
-          addedSeats[0]?.dblSeatXPos &&
-          seatLayout[index]?.rowData?.[keys]?.seatData?.[addedSeats[0]?.dblSeatXPos - 1]
-        ) {
-          seatLayout[index].rowData[keys].seatData[
-            addedSeats[0]?.dblSeatXPos - 1
-          ].strSeatStatus = '0';
-        }
-        if (
-          addedSeats[1]?.dblSeatXPos &&
-          seatLayout[index]?.rowData?.[keys]?.seatData?.[addedSeats[1]?.dblSeatXPos - 1]
-        ) {
-          seatLayout[index].rowData[keys].seatData[
-            addedSeats[1]?.dblSeatXPos - 1
-          ].strSeatStatus = '0';
+        const rowSeats = seatLayout[index]?.rowData?.[keys]?.seatData;
+        if (Array.isArray(rowSeats)) {
+          rowSeats.forEach((seat: any) => {
+            if (
+              seat?.strSeatNumber === coupleSeatNumber &&
+              seat?.strSeatStatus === '2'
+            ) {
+              seat.strSeatStatus = '0';
+            }
+          });
         }
         // tempPrice.pop();
         setSeatLayout([...seatLayout]);

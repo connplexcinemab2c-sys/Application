@@ -3,6 +3,7 @@ import {Keyboard} from 'react-native';
 import Snackbar from 'react-native-snackbar';
 import {axiosInstance} from '../../services/api/api';
 import constant from '../../services/config/constant';
+import {getErrorMessage} from '../../utility/functions/comman';
 import Log from '../../utility/log';
 import {SnacksListProps, SnacksProps} from './snacksList.interface';
 
@@ -59,7 +60,7 @@ const snacksController = ({
       Log('food and beverages', data);
     } catch (error: any) {
       setLoading(false);
-      Snackbar.show({text: error?.response?.data?.message ?? error?.message});
+      Snackbar.show({text: getErrorMessage(error)});
       Log('food and beverages error', error?.response?.data);
     }
   };
@@ -119,7 +120,7 @@ const snacksController = ({
       }
     } catch (error: any) {
       setAddSpinner(false);
-      Snackbar.show({text: error?.response?.data?.message});
+      Snackbar.show({text: getErrorMessage(error)});
     }
   };
 

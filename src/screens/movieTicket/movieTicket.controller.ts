@@ -10,6 +10,7 @@ import {
 import {axiosInstance} from '../../services/api/api';
 import constant from '../../services/config/constant';
 import {useAppSelector} from '../../services/config/redux/useReduxHooks';
+import {getErrorMessage} from '../../utility/functions/comman';
 import Log from '../../utility/log';
 import {MovieTicketControllerProps} from './movieTicket.interface';
 
@@ -112,7 +113,7 @@ const movieTicketController = (): MovieTicketControllerProps => {
     } catch (error: any) {
       setLoading(false);
       Log('movie ticket details response', error?.response);
-      Snackbar.show({text: error?.response?.data?.message});
+      Snackbar.show({text: getErrorMessage(error)});
     }
   };
 
