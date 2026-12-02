@@ -355,7 +355,7 @@ const Payment: React.FC = () => {
                 </Text>
                 <Text allowFontScaling={false} style={style.selectedSeat}>
                   {/* {sectionType} - {selectedSeat?.join(', ')} */}
-                  {sectionType} - {details?.selectedSeat?.sort().join(', ')}
+                  {sectionType} - {[...(details?.selectedSeat || [])].sort().join(', ')}
                 </Text>
               </View>
             </View>

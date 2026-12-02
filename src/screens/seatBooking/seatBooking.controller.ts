@@ -1,12 +1,13 @@
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import moment from 'moment';
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import RBSheet from 'react-native-raw-bottom-sheet';
 import Snackbar from 'react-native-snackbar';
 import axiosInstance from '../../services/api';
 import constant from '../../services/config/constant';
 import params from '../../services/config/params';
 import {useAppSelector} from '../../services/config/redux/useReduxHooks';
+import {getErrorMessage} from '../../utility/functions/comman';
 import Log from '../../utility/log';
 import {SeatBookingControllerProps} from './seatBooking.interface';
 
@@ -55,6 +56,7 @@ const seatBookingController = (): SeatBookingControllerProps => {
   const [area, setArea] = useState<number>(route?.params?.area);
   const [selectedSeatArea, setSelectedSeatArea] = useState('');
   const [bookingSessionId, setBookingSessionId] = useState<String>('');
+  const lastFetchedSessionRef = useRef<string | number | null>(null);
   const layoutData = seatLayout;
 
   useEffect(() => {
@@ -89,27 +91,29 @@ const seatBookingController = (): SeatBookingControllerProps => {
 
   useEffect(() => {
     if (isFocused) {
-      // setTimeout(() => {
-      //   setShowSpinner(false);
-      // }, 2000);
       setBookingSessionId('');
-      setShowSpinner(true);
-      // setTempPrice([]);
       setSelectedSeatsCount(0);
-      // setTotalprice(0);
       setSelectedSeat([]);
       setSeatNumber([]);
       setIsTimeSelected(false);
       setDisable(false);
-      if (selectedTime && movieSessionId) {
-        getSeatLayout();
+      if (
+        selectedTime &&
+        movieSessionId &&
+        lastFetchedSessionRef.current !== movieSessionId
+      ) {
+        setShowSpinner(true);
+        getSeatLayout(movieSessionId);
       }
+    } else {
+      // Allow fresh seat-layout fetch when returning from Payment/back navigation
+      lastFetchedSessionRef.current = null;
     }
   }, [isFocused, movieSessionId]);
 
   useEffect(() => {
-    if (selectedTime && pGroupCode) {
-      getPriceDetails();
+    if (selectedTime && pGroupCode && lastFetchedSessionRef.current !== movieSessionId) {
+      getPriceDetails(pGroupCode);
     }
   }, [pGroupCode]);
 
@@ -119,27 +123,35 @@ const seatBookingController = (): SeatBookingControllerProps => {
     }
   }, [priceData, seatData, selectedTime]);
 
-  const strSelectedSeats = seatLayout?.flatMap(
-    area =>
-      area?.rowData?.flatMap((row: any) =>
-        row?.seatData
-          ?.filter((seat: any) => seat?.strSeatStatus === '2')
-          .map((seat: any) => ({
-            ...seat,
-            strAreaPrice: area?.area_price,
-            strAreaDesc: area?.strAreaDesc,
-            areaCode: area?.strAreaCode,
-            areaNumber: area?.strAreaNum,
-            SeatRowId: row?.intGridRowID,
-            coupleRowId: `${row?.strRowPhyID}${seat?.strSeatNumber}`,
-            dblSeatXPos: area?.dblSeatXPos,
-          })),
+  const strSelectedSeats = useMemo(
+    () =>
+      seatLayout?.flatMap(
+        area =>
+          area?.rowData?.flatMap((row: any) =>
+            row?.seatData
+              ?.filter((seat: any) => seat?.strSeatStatus === '2')
+              .map((seat: any) => ({
+                ...seat,
+                strAreaPrice: area?.area_price,
+                strAreaDesc: area?.strAreaDesc,
+                areaCode: area?.strAreaCode,
+                areaNumber: area?.strAreaNum,
+                SeatRowId: row?.intGridRowID,
+                coupleRowId: `${row?.strRowPhyID}${seat?.strSeatNumber}`,
+                dblSeatXPos: area?.dblSeatXPos,
+              })),
+          ) || [],
       ) || [],
+    [seatLayout],
   );
 
-  const strTotalPrice = strSelectedSeats.reduce(
-    (total, seat) => total + Number(seat.strAreaPrice),
-    0,
+  const strTotalPrice = useMemo(
+    () =>
+      strSelectedSeats.reduce(
+        (total, seat) => total + Number(seat.strAreaPrice || 0),
+        0,
+      ),
+    [strSelectedSeats],
   );
 
   useEffect(() => {
@@ -190,6 +202,18 @@ const seatBookingController = (): SeatBookingControllerProps => {
         setPGroupCode(list?.pGroupCode);
         setMovieSessionId(list?.sessionId);
         setShowObjId(list?._id);
+        if (list?.sessionId) {
+          lastFetchedSessionRef.current = list.sessionId;
+          Promise.all([
+            list?.pGroupCode
+              ? getPriceDetails(
+                  list.pGroupCode,
+                  list?.sessionRealShow || selectedTime,
+                )
+              : Promise.resolve(),
+            getSeatLayout(list.sessionId),
+          ]);
+        }
       }
       const timingData = data?.data?.filter((item: any) =>
         moment(new Date())?.isBefore(moment(item?.sessionRealShow)),
@@ -198,27 +222,34 @@ const seatBookingController = (): SeatBookingControllerProps => {
     } catch (error: any) {
       setShowSpinner(false);
       setRefreshing(false);
-      // Snackbar.show({text: error?.response?.data?.message ?? error?.message});
     }
   };
 
-  const getPriceDetails = async () => {
+  const getPriceDetails = async (
+    groupCode: any = pGroupCode,
+    showTimeParam: any = selectedTime,
+  ) => {
     /* API call for getting price details */
+    if (!groupCode || !cinemaId) {
+      return;
+    }
     try {
-      const priceDetailsUrl = `${constant.priceDetails}/${pGroupCode}/${cinemaId}?showTime=${selectedTime}`;
+      const priceDetailsUrl = `${constant.priceDetails}/${groupCode}/${cinemaId}?showTime=${showTimeParam}`;
       const {data} = await axiosInstance.get(priceDetailsUrl);
       setPriceData(data?.data);
     } catch (error: any) {
       setShowSpinner(false);
       setRefreshing(false);
-      // Snackbar.show({text: error?.response?.data?.message ?? error?.message});
     }
   };
 
-  const getSeatLayout = async () => {
+  const getSeatLayout = async (sessionIdParam: any = movieSessionId) => {
     /* API call for getting seat layout */
+    if (!sessionIdParam || !cinemaId) {
+      return;
+    }
     try {
-      const seatLayoutUrl = `${constant.getSeatLayout}/${cinemaId}/${movieSessionId}`;
+      const seatLayoutUrl = `${constant.getSeatLayout}/${cinemaId}/${sessionIdParam}`;
       const {data} = await axiosInstance.get(seatLayoutUrl);
       function charCode(rowID: any) {
         return rowID.charCodeAt(0);
@@ -278,14 +309,27 @@ const seatBookingController = (): SeatBookingControllerProps => {
     newSeatLayout: Array<any>,
     areaData: Array<any>,
   ) => {
-    let modifiedData: any = [];
-    newSeatLayout.map((seatData, index) => {
-      let area = areaData?.find(item => {
-        return item?.areaCatCode === seatData?.colData?.strAreaCode;
-      });
-      if (!modifiedData[seatData?.colData?.strAreaCode])
-        modifiedData[seatData?.colData?.strAreaCode] = {
-          ...seatData?.colData,
+    const areaPriceMap = new Map<string, any>();
+    areaData?.forEach(item => {
+      if (item?.areaCatCode) {
+        areaPriceMap.set(item.areaCatCode, item);
+      }
+    });
+
+    const areaMap = new Map<string, any>();
+    for (let i = 0; i < newSeatLayout.length; i++) {
+      const entry = newSeatLayout[i];
+      const areaCode = entry?.colData?.strAreaCode;
+      const rowId = entry?.rowData?.strRowPhyID;
+      if (!areaCode || !rowId || !entry?.seatData) {
+        continue;
+      }
+
+      let areaEntry = areaMap.get(areaCode);
+      if (!areaEntry) {
+        const area = areaPriceMap.get(areaCode);
+        areaEntry = {
+          ...entry.colData,
           area_price: area?.currentPrice,
           priceTax1: area?.priceTax1,
           priceTax2: area?.priceTax2,
@@ -293,46 +337,36 @@ const seatBookingController = (): SeatBookingControllerProps => {
           priceTax4: area?.priceTax4,
           priceSequence: area?.priceSequence,
           priceAdditionalPrice: area?.pPack3DCharge || 0.0,
-          rowData: [],
+          _rowMap: new Map<string, any>(),
         };
-      if (index == 0) modifiedData[seatData.colData.strAreaCode].rowData = [];
-      modifiedData[seatData?.colData?.strAreaCode].rowData[
-        seatData?.rowData?.strRowPhyID
-      ] = seatData?.rowData;
-    });
-    newSeatLayout?.map((seatData, index) => {
-      if (
-        !modifiedData[seatData?.colData?.strAreaCode]?.rowData[
-          seatData?.rowData?.strRowPhyID
-        ]?.seatData
-      )
-        modifiedData[seatData?.colData?.strAreaCode].rowData[
-          seatData?.rowData?.strRowPhyID
-        ].seatData = [];
+        areaMap.set(areaCode, areaEntry);
+      }
 
-      modifiedData[seatData?.colData?.strAreaCode].rowData[
-        seatData?.rowData?.strRowPhyID
-      ].seatData[index] = seatData?.seatData;
-    });
-    let actualData = [];
-    for (var key in modifiedData) {
-      let actualRowData = [];
-      // check if the property/key is defined in the object itself, not in parent
-      if (modifiedData.hasOwnProperty(key)) {
+      let rowEntry = areaEntry._rowMap.get(rowId);
+      if (!rowEntry) {
+        rowEntry = {
+          ...entry.rowData,
+          seatData: [],
+        };
+        areaEntry._rowMap.set(rowId, rowEntry);
       }
-      for (var key2 in modifiedData[key].rowData) {
-        let actualSeatData = [];
-        for (var key3 in modifiedData[key].rowData[key2].seatData) {
-          actualSeatData.unshift(
-            modifiedData[key].rowData[key2].seatData[key3],
-          );
-        }
-        modifiedData[key].rowData[key2].seatData = actualSeatData;
-        actualRowData.unshift(modifiedData[key].rowData[key2]);
-      }
-      modifiedData[key].rowData = actualRowData;
-      actualData.unshift(modifiedData[key]);
+      rowEntry.seatData.push(entry.seatData);
     }
+
+    const actualData: any[] = [];
+    areaMap.forEach(areaEntry => {
+      const rows: any[] = [];
+      areaEntry._rowMap.forEach((rowEntry: any) => {
+        rowEntry.seatData.reverse();
+        rows.push(rowEntry);
+      });
+      rows.reverse();
+      const {_rowMap, ...cleanArea} = areaEntry;
+      cleanArea.rowData = rows;
+      actualData.push(cleanArea);
+    });
+    actualData.reverse();
+
     setSeatLayout(actualData);
     setRefreshing(false);
     setShowSpinner(false);
@@ -346,101 +380,111 @@ const seatBookingController = (): SeatBookingControllerProps => {
     newIndex: number,
     keys: number,
   ): void => {
-    let seatStatus =
-      seatLayout[index]?.rowData[keys]?.seatData[newIndex]?.strSeatStatus;
+    const targetRow = seatLayout[index]?.rowData?.[keys];
+    const targetSeat = targetRow?.seatData?.[newIndex];
+    if (!targetRow || !targetSeat) {
+      return;
+    }
+    let seatStatus = targetSeat?.strSeatStatus;
     let dataOfSeat = {
       areaCode: seatLayout[index]?.strAreaCode,
       areaNumber: seatLayout[index]?.strAreaNum,
-      SeatRowId: seatLayout[index]?.rowData[keys]?.intGridRowID,
-      seatNumber:
-        seatLayout[index]?.rowData[keys]?.seatData[newIndex]?.intGridSeatNum,
+      SeatRowId: targetRow?.intGridRowID,
+      seatNumber: targetSeat?.intGridSeatNum,
     };
-    const coupleRowId = `${seatLayout[index]?.rowData[keys]?.strRowPhyID}${seatLayout[index]?.rowData[keys]?.intGridRowID}`;
-    const coupleSeatNumber =
-      seatLayout[index]?.rowData[keys]?.seatData[newIndex]?.strSeatNumber;
-    const addedSeats = seatLayout[index]?.rowData[keys]?.seatData
-      ?.filter((item: any) => item?.strSeatNumber === coupleSeatNumber)
-      ?.map((item: any) => ({...item, coupleRowId: coupleRowId}))
-      ?.map((item: any) => ({
-        areaCode: seatLayout[index]?.strAreaCode,
-        areaNumber: seatLayout[index]?.strAreaNum,
-        SeatRowId: seatLayout[index]?.rowData[keys]?.intGridRowID,
-        seatNumber: item?.intGridSeatNum,
-        coupleRowId: coupleRowId,
-        dblSeatXPos: item?.dblSeatXPos,
-        strSeatNumber:
-          seatLayout[index]?.rowData[keys]?.seatData[newIndex]?.strSeatNumber,
-      }));
+    const coupleRowId = `${targetRow?.strRowPhyID}${targetRow?.intGridRowID}`;
+    const coupleSeatNumber = targetSeat?.strSeatNumber;
+    const addedSeats =
+      targetRow?.seatData
+        ?.filter(
+          (seatItem: any) =>
+            seatItem?.strSeatNumber === coupleSeatNumber &&
+            seatItem?.strSeatStatus !== '-1',
+        )
+        ?.map((seatItem: any) => ({
+          areaCode: seatLayout[index]?.strAreaCode,
+          areaNumber: seatLayout[index]?.strAreaNum,
+          SeatRowId: targetRow?.intGridRowID,
+          seatNumber: seatItem?.intGridSeatNum,
+          coupleRowId: coupleRowId,
+          dblSeatXPos: seatItem?.dblSeatXPos,
+          strSeatNumber: coupleSeatNumber,
+        })) || [];
     if (
       seatLayout[index]?.strAreaDesc?.split(' ')[0]?.toLowerCase() == 'couple'
     ) {
       if (seatStatus === '0') {
-        if (strSelectedSeats?.length < 10) {
+        if (strSelectedSeats?.length + addedSeats.length <= 10) {
           const updatedSeat = [...selectedSeat, ...addedSeats];
           setSelectedSeat(updatedSeat);
-          const rowSeats = seatLayout[index]?.rowData?.[keys]?.seatData;
-          if (Array.isArray(rowSeats)) {
-            rowSeats.forEach((seat: any) => {
-              if (
-                seat?.strSeatNumber === coupleSeatNumber &&
-                seat?.strSeatStatus !== '-1'
-              ) {
-                seat.strSeatStatus = '2';
+          setSeatLayout(prev =>
+            prev.map((area, areaIdx) => {
+              if (areaIdx !== index) {
+                return area;
               }
-            });
-          }
-          setSeatLayout([...seatLayout]);
+              return {
+                ...area,
+                rowData: area.rowData?.map((row: any, rowIdx: number) =>
+                  rowIdx !== keys
+                    ? row
+                    : {
+                        ...row,
+                        seatData: row.seatData?.map((seat: any) =>
+                          seat?.strSeatNumber === coupleSeatNumber &&
+                          seat?.strSeatStatus !== '-1'
+                            ? {...seat, strSeatStatus: '2'}
+                            : seat,
+                        ),
+                      },
+                ),
+              };
+            }),
+          );
           setSelectedSeatsCount(updatedSeat?.length);
-          // const updatedSeatNumber = addedSeats?.map(
-          //   (item: any) =>
-          //     `${item?.coupleRowId?.slice(0, 1)}${item?.seatNumber}`,
-          // );
           const updatedSeatNumber = addedSeats?.map(
-            (item: any) =>
-              `${item?.coupleRowId?.slice(0, 1)}${item?.strSeatNumber}`,
+            (seatItem: any) =>
+              `${seatItem?.coupleRowId?.slice(0, 1)}${seatItem?.strSeatNumber}`,
           );
           setSeatNumber([...seatNumber, ...updatedSeatNumber]);
-          // const updatedPrice = [...tempPrice, price * 2];
-          // setTempPrice(updatedPrice);
-          // const total = updatedPrice?.reduce(
-          //   (acc, current) => acc + current,
-          //   0,
-          // );
-          // setTotalprice(total);
         } else {
           setModal(true);
         }
         handleChangeArea(index);
         setIsTimeSelected(true);
       } else if (seatStatus === '2') {
-        const rowSeats = seatLayout[index]?.rowData?.[keys]?.seatData;
-        if (Array.isArray(rowSeats)) {
-          rowSeats.forEach((seat: any) => {
-            if (
-              seat?.strSeatNumber === coupleSeatNumber &&
-              seat?.strSeatStatus === '2'
-            ) {
-              seat.strSeatStatus = '0';
+        setSeatLayout(prev =>
+          prev.map((area, areaIdx) => {
+            if (areaIdx !== index) {
+              return area;
             }
-          });
-        }
-        // tempPrice.pop();
-        setSeatLayout([...seatLayout]);
-        // setTempPrice([...tempPrice]);
-        // const total = tempPrice?.reduce((acc, current) => acc + current, 0);
-        // setTotalprice(total);
-        setSelectedSeatsCount(selectedSeatsCount - 2);
-        // setDisable(tempPrice.length === 0);
-        setIsTimeSelected(strSelectedSeats?.length > 0);
+            return {
+              ...area,
+              rowData: area.rowData?.map((row: any, rowIdx: number) =>
+                rowIdx !== keys
+                  ? row
+                  : {
+                      ...row,
+                      seatData: row.seatData?.map((seat: any) =>
+                        seat?.strSeatNumber === coupleSeatNumber &&
+                        seat?.strSeatStatus === '2'
+                          ? {...seat, strSeatStatus: '0'}
+                          : seat,
+                      ),
+                    },
+              ),
+            };
+          }),
+        );
+        setSelectedSeatsCount(Math.max(0, selectedSeatsCount - addedSeats.length));
+        setIsTimeSelected(strSelectedSeats?.length > addedSeats.length);
         const list = seatNumber?.filter(
           value => value !== `${key}${item?.strSeatNumber}`,
         );
         setSeatNumber([...list]);
         const updatedSeats = selectedSeat?.filter(
           val =>
-            val?.strSeatNumber !==
-              seatLayout[index]?.rowData[keys]?.seatData[newIndex]
-                ?.strSeatNumber || val?.coupleRowId !== coupleRowId,
+            val?.strSeatNumber !== coupleSeatNumber ||
+            val?.coupleRowId !== coupleRowId,
         );
         setSelectedSeat(updatedSeats);
       }
@@ -528,7 +572,7 @@ const seatBookingController = (): SeatBookingControllerProps => {
   const handleChangeArea = (index1: number) => {
     if (
       selectedSeatArea != '' &&
-      seatLayout[index1].strAreaDesc !== selectedSeatArea
+      seatLayout[index1]?.strAreaDesc !== selectedSeatArea
     ) {
       setSeatLayout(e => {
         let arr = [...e];
@@ -563,11 +607,27 @@ const seatBookingController = (): SeatBookingControllerProps => {
     if (time !== selectedTime) {
       setShowSpinner(true);
       setPriceData(priceData.map(item => ({...item, price: 0})));
-      // setTempPrice([]);
       setSelectedSeatsCount(0);
-      // setTotalprice(0);
       setSelectedSeat([]);
       setSeatNumber([]);
+      const matchedShow = timingDetails?.find(
+        (item: any) =>
+          (item?.sessionRealShow &&
+            moment(item.sessionRealShow).isSame(moment(time))) ||
+          item?.sessionRealShow === time,
+      );
+      if (matchedShow?.sessionId) {
+        lastFetchedSessionRef.current = matchedShow.sessionId;
+        setPGroupCode(matchedShow?.pGroupCode);
+        setMovieSessionId(matchedShow?.sessionId);
+        setShowObjId(matchedShow?._id);
+        Promise.all([
+          matchedShow?.pGroupCode
+            ? getPriceDetails(matchedShow.pGroupCode, time)
+            : Promise.resolve(),
+          getSeatLayout(matchedShow.sessionId),
+        ]);
+      }
     }
   };
 
@@ -625,9 +685,10 @@ const seatBookingController = (): SeatBookingControllerProps => {
           navigation.navigate('payment', newData);
         }, 300);
       } else {
-        const errorMsg =
-          data?.message ||
-          'Failed to reserve selected seats. Please try selecting different seats.';
+        const errorMsg = getErrorMessage(
+          {response: {data}},
+          'Failed to reserve selected seats. Please try selecting different seats.',
+        );
         Snackbar.show({
           text: errorMsg,
           duration: 3000,
@@ -719,10 +780,12 @@ const seatBookingController = (): SeatBookingControllerProps => {
         setDisable(false);
         refRBSheet?.current?.close();
         const errorMsg =
-          data?.data?.Message ||
-          data?.data?.message ||
-          data?.message ||
-          'Failed to reserve seats. Please try again.';
+          typeof data?.data?.Message === 'string' && data.data.Message.trim()
+            ? data.data.Message
+            : getErrorMessage(
+                {response: {data: data?.data || data}},
+                'Failed to reserve seats. Please try again.',
+              );
         Snackbar.show({
           text: errorMsg,
           duration: 3000,
@@ -784,7 +847,10 @@ const seatBookingController = (): SeatBookingControllerProps => {
         setDisable(false);
         refRBSheet?.current?.close();
         Snackbar.show({
-          text: data?.message || 'Failed to initialize booking. Please try again.',
+          text: getErrorMessage(
+            {response: {data}},
+            'Failed to initialize booking. Please try again.',
+          ),
           duration: 3000,
         });
       }

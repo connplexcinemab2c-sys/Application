@@ -14,6 +14,7 @@ import axiosInstance from '../../services/api';
 import constant from '../../services/config/constant';
 import {useAppSelector} from '../../services/config/redux/useReduxHooks';
 import commonFunctions from '../../utility/functions/commonFunctions/commonFunctions';
+import {getErrorMessage} from '../../utility/functions/comman';
 import Log from '../../utility/log';
 import {StringValidation} from '../../utility/validation/stringValidation';
 import validationMessage from '../../utility/validation/validationMessage';
@@ -225,7 +226,7 @@ const movieDetailsController = (): MovieDetailsControllerProps => {
     } catch (error: any) {
       setOtherMoviesSpinner(false);
       setRefreshing(false);
-      Snackbar.show({text: error?.response?.data?.message});
+      Snackbar.show({text: getErrorMessage(error)});
     }
   };
 
@@ -374,7 +375,7 @@ const movieDetailsController = (): MovieDetailsControllerProps => {
         );
         // setTotalLikes(data?.data?.totalLikes);
       } catch (error: any) {
-        Snackbar.show({text: error?.response?.data?.message});
+        Snackbar.show({text: getErrorMessage(error)});
       }
     } else {
       setVisible(true);

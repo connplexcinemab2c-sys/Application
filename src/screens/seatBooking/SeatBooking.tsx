@@ -1,5 +1,5 @@
 import moment from 'moment';
-import React from 'react';
+import React, {useCallback} from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -53,6 +53,20 @@ const SeatBooking: React.FC = () => {
   } = seatBookingController();
   const {onBack} = commonFunctions();
 
+  const renderSeatLayoutItem = useCallback(
+    ({item, index}: {item: any; index: number}) => (
+      <Layout
+        item={item}
+        onSeat={(key, seatItem, price, newIndex, keys) => {
+          setSelectedSeatArea(item?.strAreaDesc);
+          onSeatClick(key, seatItem, price, index, newIndex, keys);
+        }}
+        id={index}
+      />
+    ),
+    [onSeatClick, setSelectedSeatArea],
+  );
+
   return (
     <View style={style.container}>
       <Container
@@ -99,16 +113,11 @@ const SeatBooking: React.FC = () => {
                 <FlatList
                   scrollEnabled={false}
                   data={seatLayout}
-                  renderItem={({item, index}) => (
-                    <Layout
-                      item={item}
-                      onSeat={(key, item, price, newIndex, keys) => {
-                        setSelectedSeatArea(seatLayout[index]?.strAreaDesc);
-                        onSeatClick(key, item, price, index, newIndex, keys);
-                      }}
-                      id={index}
-                    />
-                  )}
+                  renderItem={renderSeatLayoutItem}
+                  removeClippedSubviews={true}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
                   ListEmptyComponent={() => (
                     <View style={style.noDataView}>
                       <Text allowFontScaling={false} style={style.noTextData}>

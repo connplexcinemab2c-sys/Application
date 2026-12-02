@@ -234,10 +234,18 @@ const memebershipController = () => {
       })
       .catch(error => {
         setLoading(false);
-        let errorText =
-          Platform.OS === 'ios'
-            ? error?.description
-            : JSON.parse(error?.description)?.error?.description;
+        let errorText = 'Payment failed. Please try again.';
+        if (Platform.OS === 'ios') {
+          errorText = error?.description || errorText;
+        } else if (typeof error?.description === 'string') {
+          try {
+            errorText =
+              JSON.parse(error.description)?.error?.description ||
+              error.description;
+          } catch {
+            errorText = error.description;
+          }
+        }
         setTransactionError(errorText);
         setTransactionModal(true);
       });

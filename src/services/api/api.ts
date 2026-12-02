@@ -4,6 +4,7 @@ import Snackbar from 'react-native-snackbar';
 import screenName from '../../navigation/screenName';
 import {navigateAndSimpleReset} from '../../utility/navigationService';
 import constant from '../config/constant';
+import {getErrorMessage} from '../../utility/functions/comman';
 
 const CancelToken = axios.CancelToken;
 const source = CancelToken.source();
@@ -47,25 +48,19 @@ axiosInstance.interceptors.response.use(
 
       // source.cancel('Operation becouse of status code 401');
       //do what you want to do in here
-    } else if (error?.response?.status === 422) {
+    } else if (
+      error?.response?.status === 422 ||
+      error?.response?.status === 451
+    ) {
+      const errObj = error?.response?.data?.error;
+      const firstKey =
+        errObj && typeof errObj === 'object' ? Object.keys(errObj)[0] : null;
+      const firstMsg = firstKey ? errObj[firstKey]?.[0] : null;
       Snackbar.show({
         text:
-          error?.response?.data?.error?.[
-            Object.keys(error?.response?.data?.error)[0]
-          ][0] ?? 'Somthing went wrong! Please try again.',
-      });
-      // Toast.show(
-      //   error?.response?.data?.error?.[
-      //     Object.keys(error?.response?.data?.error)[0]
-      //   ][0] ?? 'Somthing went wrong! Please try again.',
-      //   toastUi,
-      // );
-    } else if (error?.response?.status === 451) {
-      Snackbar.show({
-        text:
-          error?.response?.data?.error?.[
-            Object.keys(error?.response?.data?.error)[0]
-          ][0] ?? 'Somthing went wrong! Please try again.',
+          typeof firstMsg === 'string' && firstMsg.trim()
+            ? firstMsg
+            : getErrorMessage(error, 'Something went wrong! Please try again.'),
       });
     }
     return Promise.reject(error);
@@ -105,25 +100,19 @@ ecomInstance.interceptors.response.use(
 
       // source.cancel('Operation becouse of status code 401');
       //do what you want to do in here
-    } else if (error?.response?.status === 422) {
+    } else if (
+      error?.response?.status === 422 ||
+      error?.response?.status === 451
+    ) {
+      const errObj = error?.response?.data?.error;
+      const firstKey =
+        errObj && typeof errObj === 'object' ? Object.keys(errObj)[0] : null;
+      const firstMsg = firstKey ? errObj[firstKey]?.[0] : null;
       Snackbar.show({
         text:
-          error?.response?.data?.error?.[
-            Object.keys(error?.response?.data?.error)[0]
-          ][0] ?? 'Somthing went wrong! Please try again.',
-      });
-      // Toast.show(
-      //   error?.response?.data?.error?.[
-      //     Object.keys(error?.response?.data?.error)[0]
-      //   ][0] ?? 'Somthing went wrong! Please try again.',
-      //   toastUi,
-      // );
-    } else if (error?.response?.status === 451) {
-      Snackbar.show({
-        text:
-          error?.response?.data?.error?.[
-            Object.keys(error?.response?.data?.error)[0]
-          ][0] ?? 'Somthing went wrong! Please try again.',
+          typeof firstMsg === 'string' && firstMsg.trim()
+            ? firstMsg
+            : getErrorMessage(error, 'Something went wrong! Please try again.'),
       });
     }
     return Promise.reject(error);
